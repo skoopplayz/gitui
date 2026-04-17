@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum NotificationType {
+  FOLLOW
+  ISSUE
+  PULL_REQUEST
+  COMMENT
+  STAR
+}
+
+enum PullRequestStatus {
+  OPEN
+  MERGED
+  CLOSED
+}
+
+enum IssueStatus {
+  OPEN
+  CLOSED
+}
+
+model User {
+  id             String                  @id @default(cuid())
+  username       String                  @unique
+  name           String
+  email          String                  @unique
+  passwordHash   String
+  avatarUrl      String?
+  bio            String?
+  location       String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  repositories   Repository[]
+  followers      Follow[]                @relation("followed")
+  following      Follow[]                @relation("follower")
+  notifications  Notification[]
+  issueComments  IssueComment[]
+  prComments     PullRequestComment[]
+  stars          RepositoryStar[]
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("followed", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+}
+
+model Repository {
+  id              String             @id @default(cuid())
+  name            String
+  description     String?
+  visibility      Visibility         @default(PUBLIC)
+  isFork          Boolean            @default(false)
+  ownerId         String
+  forkedFromId    String?
+  defaultBranch   String             @default("main")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  owner           User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  forkedFrom      Repository?        @relation("repoForks", fields: [forkedFromId], references: [id])
+  forks           Repository[]       @relation("repoForks")
+  stars           RepositoryStar[]
+  branches        Branch[]
+  files           RepoFile[]
+  commits         Commit[]
+  pullRequests    PullRequest[]
+  issues          Issue[]
+  labels          Label[]
+
+  @@unique([ownerId, name])
+}
+
+model RepositoryStar {
+  userId       String
+  repositoryId String
+  createdAt    DateTime   @default(now())
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, repositoryId])
+}
+
+model Branch {
+  id           String     @id @default(cuid())
+  name         String
+  repositoryId String
+  latestCommit String?
+  createdAt    DateTime   @default(now())
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  commits      Commit[]
+
+  @@unique([repositoryId, name])
+}
+
+model Commit {
+  id           String     @id @default(cuid())
+  repositoryId String
+  branchId     String
+  message      String
+  authorName   String
+  authorEmail  String
+  snapshotJson String
+  createdAt    DateTime   @default(now())
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  branch       Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+}
+
+model RepoFile {
+  id           String     @id @default(cuid())
+  repositoryId String
+  branchName   String
+  path         String
+  content      String
+  isDirectory  Boolean    @default(false)
+  updatedAt    DateTime   @updatedAt
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, branchName, path])
+}
+
+model PullRequest {
+  id             String               @id @default(cuid())
+  repositoryId   String
+  authorId       String
+  title          String
+  body           String?
+  baseBranch     String
+  headBranch     String
+  status         PullRequestStatus    @default(OPEN)
+  mergedAt       DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  repository     Repository           @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  author         User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments       PullRequestComment[]
+}
+
+model PullRequestComment {
+  id            String      @id @default(cuid())
+  pullRequestId String
+  authorId      String
+  body          String
+  filePath      String?
+  lineNumber    Int?
+  createdAt     DateTime    @default(now())
+  pullRequest   PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  author        User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Issue {
+  id           String        @id @default(cuid())
+  repositoryId String
+  authorId     String
+  title        String
+  body         String?
+  status       IssueStatus   @default(OPEN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  repository   Repository    @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  author       User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments     IssueComment[]
+  labels       IssueLabel[]
+}
+
+model IssueComment {
+  id        String   @id @default(cuid())
+  issueId    String
+  authorId   String
+  body       String
+  createdAt  DateTime @default(now())
+  issue      Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Label {
+  id           String       @id @default(cuid())
+  repositoryId String
+  name         String
+  color        String
+  repository   Repository   @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  issues       IssueLabel[]
+
+  @@unique([repositoryId, name])
+}
+
+model IssueLabel {
+  issueId String
+  labelId String
+  issue   Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  label   Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([issueId, labelId])
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String
+  type       NotificationType
+  title      String
+  body       String
+  link       String?
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
